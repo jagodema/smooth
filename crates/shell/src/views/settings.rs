@@ -1039,6 +1039,16 @@ fn tile(l: &mut List, t: Tile, places: Option<(bool, bool)>) {
     }
 }
 
+pub(super) fn start_positions(cfg: &Config) -> (usize, Vec<(&'static str, StartAt)>) {
+    let mut places = vec![(tr("At its button"), StartAt::Button), (tr("Center of the bar"), StartAt::BarCenter), (tr("Center of the screen"), StartAt::Middle)];
+    // With floating panels, the old pill preference behaves like the button.
+    if !cfg.bar.floats() {
+        places.push((tr("At the pill"), StartAt::Pill));
+    }
+    let current = places.iter().position(|p| p.1 == cfg.search.start_at).unwrap_or(0);
+    (current, places)
+}
+
 fn search(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -1068,12 +1078,9 @@ fn search(l: &mut List) {
     }
     l.choose(tr("Start button"), if now == StartButton::Hidden && cfg.general.win_key { tr("The Windows key still opens Start") } else { "" }, &buttons);
     l.toggle(tr("Use the Start menu of Windows"), if cfg.general.search_key { tr("Win+S still opens this one") } else { "" }, cfg.search.windows_start, |c| c.search.windows_start ^= true);
-    // Floating panels are at their buttons, and so is Start then.
-    let places = [(tr("At the pill"), StartAt::Pill), (tr("In the middle"), StartAt::Middle), (tr("At its button"), StartAt::Button)];
-    let places = &places[cfg.bar.floats() as usize..];
-    let now = places.iter().map(|p| p.1).find(|p| *p == cfg.search.start_at).unwrap_or(StartAt::Button);
-    let put = |to: StartAt| -> Change { Rc::new(move |c: &mut Config| c.search.start_at = to) };
-    l.pick(tr("Where Start opens"), "", &places.iter().map(|(name, to)| (*name, now == *to, put(*to))).collect::<Vec<_>>());
+    let (now, places) = start_positions(cfg);
+    let widest = places.iter().map(|(label, _)| l.ui.p.measure(label, 13.0, 600)).fold(0.0, f32::max);
+    l.select(tr("Where Start opens"), "", places[now].0, widest, Menu::StartPosition);
     l.pick(tr("Size of Start"), "", picks!(cfg.search.start_size, search.start_size; tr("Small") => StartSize::Small, tr("Normal") => StartSize::Normal, tr("Large") => StartSize::Large));
     l.toggle(tr("Show pinned apps"), "", cfg.search.pinned, |c| c.search.pinned ^= true);
     if cfg.search.pinned {

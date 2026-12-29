@@ -104,6 +104,10 @@ pub fn place_of(st: &State, sh: &Shared, ctx: Ctx, p: &Panel, apps: Option<Rect>
         }
         w if in_the_middle(w) => layout::middle(ctx, s),
         w if centred(st, w) => views::start::middle(st, ctx, s),
+        What::Start if st.cfg.search.start_at == StartAt::BarCenter => {
+            // Centre on the monitor axis, independent of the pill, button and input device.
+            layout::popover(st, ctx, rect(0.0, 0.0, ctx.w, ctx.h), s)
+        }
         What::StartFolder(_) => p.from.center(s.0, s.1),
         What::Note => p.from,
         What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
@@ -852,6 +856,7 @@ impl Overlay {
                         What::Menu(_) => (p.from.x, p.from.y),
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         What::Switcher => foot(r),
+                        What::Start if st.cfg.search.start_at == StartAt::BarCenter => foot(r),
                         _ => edge.turn((edge.turn(p.from.center_point()).0, edge.turn(foot(r)).1)),
                     };
                     // Alt+Tab has waited already, and somebody is waiting for it.
@@ -1685,12 +1690,32 @@ mod tests {
         }
     }
     #[test]
+    fn start_centred_on_the_bar_ignores_the_button_and_pill() {
+        let sh = Gfx::fonts().unwrap();
+        let mut st = crate::ui::tests::state();
+        st.cfg.search.start_at = StartAt::BarCenter;
+        for &edge in Edge::ALL {
+            st.cfg.bar.edge = edge;
+            for (w, h) in [(1920., 1080.), (800., 600.), (911., 1440.)] {
+                let ctx = Ctx { monitor: 2, apps: 5, w, h };
+                let panel = |from| Panel { what: What::Start, monitor: ctx.monitor, from };
+                let a = place_of(&st, &sh, ctx, &panel(rect(20., 40., 38., 34.)), None);
+                let b = place_of(&st, &sh, ctx, &panel(rect(w - 80., h - 80., 48., 40.)), None);
+                assert_eq!(a, b);
+                let seat = edge.seat((w, h), a);
+                assert!((seat.middle() - edge.turn((w, h)).0 / 2.).abs() < 0.01);
+                assert!(seat.off >= layout::strip(&st));
+            }
+        }
+    }
+
+    #[test]
     fn start_opens_where_it_is_told_to() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         for (floating, edge) in [(false, Edge::Bottom), (true, Edge::Bottom), (true, Edge::Left)] {
             (st.cfg.bar.floating_panels, st.cfg.bar.edge) = (floating && !edge.upright(), edge);
-            for at in [StartAt::Pill, StartAt::Middle, StartAt::Button] {
+            for &at in StartAt::ALL {
                 st.cfg.search.start_at = at;
                 assert_eq!(floats(&st, &What::Start), floating || at != StartAt::Pill);
                 assert_eq!(floats(&st, &What::Home), floating, "the others do not care");

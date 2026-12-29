@@ -225,6 +225,14 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let others = st.fonts.iter().filter(|f| !f.eq_ignore_ascii_case(now)).map(|f| line(f, f));
             [line("", tr("Like Windows"))].into_iter().chain(used).chain([None]).chain(others).collect()
         }
+        Menu::StartPosition => {
+            let (current, places) = super::settings::start_positions(&st.cfg);
+            places
+                .into_iter()
+                .enumerate()
+                .map(|(index, (label, at))| i(if current == index { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(move |c: &mut Config| c.search.start_at = at))))
+                .collect()
+        }
         Menu::Engine => {
             let now = st.cfg.search.engine;
             let line = |e: Engine, label: &str| i(if now == e { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(move |c: &mut Config| c.search.engine = e)));
